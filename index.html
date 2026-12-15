@@ -23,6 +23,7 @@ input{font:inherit;font-size:22px;height:56px;width:100%;border:2px solid #2a123
 #grid button{border:0;border-radius:4px;background:var(--paper);color:#2a1233;padding:0;touch-action:manipulation}
 #grid button.free{font-size:clamp(16px,5vw,24px)}
 #grid button[aria-pressed=true]::before{content:'';position:absolute;inset:7%;border-radius:47% 53% 51% 49%/52% 48% 54% 46%;background:#3d35d873}
+#aim{display:flex;gap:14px;align-items:center}#aim p{margin:0}#mini{display:grid;grid-template-columns:repeat(5,11px);gap:2px;flex:none}#mini i{height:11px;border-radius:2px;background:light-dark(#fff7f8,#5a3566)}#mini i.on{background:light-dark(#3d35d8,#f9bccd)}
 #bar{display:flex;gap:10px;flex-wrap:wrap}#bar button{flex:1}
 #yay{background:var(--daub);color:#fff;border-radius:12px;padding:14px 18px;font-size:20px;margin:0 0 14px}#yay b{font-size:24px;display:block}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -38,7 +39,7 @@ input{font:inherit;font-size:22px;height:56px;width:100%;border:2px solid #2a123
   </form>
 </section>
 <section id="play" hidden>
-  <h1 id="title"></h1><p id="goal"></p>
+  <h1 id="title"></h1><div id="aim"><div id="mini" aria-hidden="true"></div><p id="goal"></p></div>
   <div id="grid"></div>
   <p id="yay" role="status" hidden><b>You've got a bingo!</b>Type !bingo in chat now to claim it.</p>
   <p>Tap a number when it's called. Tap again to undo.</p>
@@ -47,9 +48,19 @@ input{font:inherit;font-size:22px;height:56px;width:100%;border:2px solid #2a123
 </main><script>
 /* Shared by the overlay and the card page: the same code + username always gives the same card. */
 const LET='BINGO', AB='ACDEFGHJKMNPQRTUVWXY34679';
-const PAT={L:{name:'Any line',tip:'5 in a row: across, down or diagonal'},C:{name:'Four corners',tip:'All 4 corner squares'},X:{name:'Big X',tip:'Both diagonals'},F:{name:'Full card',tip:'Every square on the card'}};
+const PAT={L:{name:'Any line',tip:'5 in a row: across, down or diagonal'},C:{name:'Four corners',tip:'All 4 corner squares'},
+  P:{name:'Postage stamp',tip:'A 2 by 2 block in any corner'},S:{name:'Six pack',tip:'A 2 by 3 block anywhere'},T:{name:'Letter T',tip:'Top row and middle column'},
+  N:{name:'Plus sign',tip:'Middle row and middle column'},X:{name:'Big X',tip:'Both diagonals'},D:{name:'Diamond',tip:'The 8 squares of the diamond'},
+  J:{name:'Double bingo',tip:'Any 2 lines'},E:{name:'Picture frame',tip:'All 16 outside squares'},F:{name:'Full card',tip:'Every square on the card'}};
+const ROTATION=Object.keys(PAT);
 const LINES=(()=>{const r=[0,1,2,3,4],o=[];for(const a of r){o.push(r.map(b=>a*5+b));o.push(r.map(b=>b*5+a));}o.push(r.map(a=>a*6));o.push(r.map(a=>4+a*4));return o;})();
-const NEED={L:LINES,C:[[0,4,20,24]],X:[[...new Set([...LINES[10],...LINES[11]])]],F:[[...Array(25).keys()]]};
+const block=(h,w,tops,lefts)=>tops.flatMap(t=>lefts.map(l=>Array.from({length:h*w},(_,i)=>(t+Math.floor(i/w))*5+l+i%w)));
+const both=(a,b)=>[...new Set([...a,...b])], ROW=r=>[0,1,2,3,4].map(i=>r*5+i), MID=[2,7,12,17,22];
+const NEED={L:LINES,C:[[0,4,20,24]],P:block(2,2,[0,3],[0,3]),S:[...block(2,3,[0,1,2,3],[0,1,2]),...block(3,2,[0,1,2],[0,1,2,3])],
+  T:[both(ROW(0),MID)],N:[both(ROW(2),MID)],X:[both(LINES[10],LINES[11])],D:[[2,6,8,10,14,16,18,22]],J:LINES.flatMap((a,i)=>LINES.slice(i+1).map(b=>both(a,b))),
+  E:[[...Array(25).keys()].filter(i=>i<5||i>19||i%5===0||i%5===4)],F:[[...Array(25).keys()]]};
+/* Example squares for the little picture of each pattern. */
+const EXAMPLE=p=>p==='L'?ROW(2):p==='S'?NEED.S[4]:p==='J'?both(ROW(1),ROW(3)):NEED[p][0];
 const letter=n=>LET[Math.floor((n-1)/15)];
 const cleanName=s=>String(s).trim().replace(/^@+/,'').toLowerCase();
 const cleanCode=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -70,6 +81,7 @@ const $=id=>document.getElementById(id),KEY='streamBingoCard1';let C=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(C));}catch(e){}};
 function show(){const card=makeCard(C.code,C.name),p=PAT[C.code[0]];$('start').hidden=true;$('play').hidden=false;
   $('title').textContent=C.name;$('goal').textContent=`Game ${C.code}. To win: ${p.name.toLowerCase()} (${p.tip.toLowerCase()}).`;
+  const ex=EXAMPLE(C.code[0]);$('mini').replaceChildren(...Array.from({length:25},(_,i)=>{const e=document.createElement('i');if(ex.includes(i))e.className='on';return e;}));
   $('grid').replaceChildren(...[...LET].map(l=>{const e=document.createElement('div');e.className='h big';e.textContent=l;return e;}),...card.map((n,i)=>{const b=document.createElement('button');b.className='big'+(n?'':' free');b.textContent=n||'Free';
     b.setAttribute('aria-label',n?letter(n)+' '+n:'Free square');b.setAttribute('aria-pressed',!n||C.marks.includes(i));
     if(n)b.onclick=()=>{C.marks=C.marks.includes(i)?C.marks.filter(x=>x!==i):[...C.marks,i];b.setAttribute('aria-pressed',C.marks.includes(i));save();win();};return b;}));win();}
